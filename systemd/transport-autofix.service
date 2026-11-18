@@ -1,0 +1,8 @@
+[Unit]
+Description=Route destinations that filtermail cannot deliver to through postfix smtp
+After=postfix.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/transport-autofix
+Nice=10

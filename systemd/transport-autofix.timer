@@ -1,0 +1,10 @@
+[Unit]
+Description=Run transport-autofix every 2 minutes (the chatmail journal is kept in RAM)
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=2min
+AccuracySec=15s
+
+[Install]
+WantedBy=timers.target

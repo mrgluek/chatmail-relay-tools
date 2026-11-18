@@ -14,6 +14,7 @@ already has (python3, doveadm, coreutils, curl). Nothing here is touched by
 | `chatmail-ntfy-daily.sh` | Once-a-day summary to an [ntfy](https://ntfy.sh) topic, with the change in account count since the previous run. |
 | `chatmail-kuma-push.sh` | Sends numbers to [Uptime Kuma](https://github.com/louislam/uptime-kuma) Push monitors so Kuma graphs them. |
 | `chatmail-apps-mirror.py` | Local copy of the webxdc App Picker (apps list, `.xdc` files, store page) at `https://<relay>/apps/`, refreshed by a systemd timer. |
+| `transport-autofix.py` | Watches filtermail deliveries and, for a while, sends a destination that keeps failing (bad TLS certificate, permanent rejection, hang) through plain postfix `smtp`, so it no longer stalls whole group messages. Dry-run by default. |
 
 ## How the numbers are counted
 
@@ -38,6 +39,7 @@ install -m 755 chatmail-stats.py      /usr/local/bin/chatmail-stats
 install -m 755 chatmail-ntfy-daily.sh /usr/local/bin/chatmail-ntfy-daily   # optional
 install -m 755 chatmail-kuma-push.sh  /usr/local/bin/chatmail-kuma-push    # optional
 install -m 755 chatmail-apps-mirror.py /usr/local/bin/chatmail-apps-mirror # optional
+install -m 755 transport-autofix.py   /usr/local/bin/transport-autofix     # optional
 ```
 
 The ntfy and Kuma scripts call `/usr/local/bin/chatmail-stats`.
@@ -196,3 +198,35 @@ view on the server; they are never written to CSV, ntfy or Kuma.
 ## License
 
 MIT, see [LICENSE](LICENSE).
+
+## transport-autofix
+
+On relays where filtermail delivers outgoing mail (`default_transport = lmtp-filtermail`),
+one bad destination stalls every group message that has a recipient there: filtermail runs
+one worker per domain, postfix waits for all domains of a message, and you get
+`421 Transport busy`, `timed out while sending end of data` after 600 s and duplicates.
+A `<domain> smtp:` transport entry isolates such a domain: postfix smtp bounces `5xx`
+at once and defers only that recipient on TLS errors.
+
+`transport-autofix` adds those entries automatically. Every 2 minutes it reads the new
+`postfix/lmtp-filtermail/lmtp` journal lines, keeps 30 minutes of per-domain results and
+routes a domain with at least 20 failed deliveries and at most 10 % successful ones for
+24 hours. Healthy domains that only shared a timed-out group message keep a high success
+rate and are left alone. Domains in `/etc/postfix/transport`, the discard list and the
+relay's own domain are never touched. Every change goes to ntfy.
+
+```sh
+install -m 755 transport-autofix.py /usr/local/bin/transport-autofix
+install -m 644 systemd/transport-autofix.service systemd/transport-autofix.timer /etc/systemd/system/
+touch /etc/postfix/transport_auto && postmap /etc/postfix/transport_auto
+postconf -e "transport_maps = hash:/etc/postfix/transport, hash:/etc/postfix/transport_discard_shared, hash:/etc/postfix/transport_auto"
+postfix reload
+printf 'MODE=dry-run\nNTFY_TOPIC=https://ntfy.example.org/chatmail-status\n' > /etc/transport-autofix.env
+systemctl daemon-reload && systemctl enable --now transport-autofix.timer
+transport-autofix --status
+```
+
+`cmdeploy run` rewrites `main.cf`, so add the `transport_maps` line to your post-deploy
+steps. Start with `MODE=dry-run` (it only notifies what it would do), then switch to
+`MODE=apply`. Settings and thresholds: see the header of `transport-autofix.py`.
+`transport-autofix --remove DOMAIN` drops a route by hand.
