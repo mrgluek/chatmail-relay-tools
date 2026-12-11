@@ -192,15 +192,6 @@ journalctl -u chatmail-apps-mirror -n 5       # "167 apps, downloaded ..."
 The public URL defaults to `https://<mail_domain>/apps/` from `chatmail.ini`;
 use `--public-url` / `--dest` for another place.
 
-## Privacy
-
-Only counts are produced. Addresses appear only in the interactive `--top`
-view on the server; they are never written to CSV, ntfy or Kuma.
-
-## License
-
-MIT, see [LICENSE](LICENSE).
-
 ## transport-autofix
 
 On relays where filtermail delivers outgoing mail (`default_transport = lmtp-filtermail`),
@@ -264,3 +255,12 @@ chatmail-relays-map.py --from-ssh uk3 --deploy uk3     # report, then back up, u
 - The script aborts without writing if a source looks broken (fewer than 10 hosts parsed).
 
 Tests (no network, no ssh): `python3 -m unittest discover -s tests`.
+
+## Privacy
+
+Only counts are produced. Addresses appear only in the interactive `--top`
+view on the server; they are never written to CSV, ntfy or Kuma.
+
+## License
+
+MIT, see [LICENSE](LICENSE).
