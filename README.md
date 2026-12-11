@@ -15,6 +15,7 @@ already has (python3, doveadm, coreutils, curl). Nothing here is touched by
 | `chatmail-kuma-push.sh` | Sends numbers to [Uptime Kuma](https://github.com/louislam/uptime-kuma) Push monitors so Kuma graphs them. |
 | `chatmail-apps-mirror.py` | Local copy of the webxdc App Picker (apps list, `.xdc` files, store page) at `https://<relay>/apps/`, refreshed by a systemd timer. |
 | `transport-autofix.py` | Watches filtermail deliveries and, for a while, sends a destination that keeps failing (bad TLS certificate, permanent rejection, hang) through plain postfix `smtp`, so it no longer stalls whole group messages. Dry-run by default. |
+| `chatmail-relays-map.py` | Refreshes the static relay map page (chatmail.uk/relays): rewrites the `RELAYS` array and the footer date from the chatmail.at list and the app's default relay list. Runs on your own machine, not on a relay. Dry-run by default. |
 
 ## How the numbers are counted
 
@@ -230,3 +231,35 @@ transport-autofix --status
 steps. Start with `MODE=dry-run` (it only notifies what it would do), then switch to
 `MODE=apply`. Settings and thresholds: see the header of `transport-autofix.py`.
 `transport-autofix --remove DOMAIN` drops a route by hand.
+
+## chatmail-relays-map
+
+Keeps the static page `/var/www/html/relays/index.html` (one `const RELAYS = [...];` line plus the
+footer "both read on <date>") in step with its two sources: the relay links on
+<https://chatmail.at/relays> (public list, with the listed location) and
+`DEFAULT_RELAY_CANDIDATES` in chatmail/core `src/autorelay.rs` (default list). Each host gets
+`cat` = `public`, `default` or `both`. Run it from a workstation with ssh access, not on a relay.
+
+```sh
+chatmail-relays-map.py --from-ssh uk3                  # dry run: report + ./relays-index.new.html
+chatmail-relays-map.py --page index.html --out new.html
+chatmail-relays-map.py --from-ssh uk3 --ping uk3,de2   # + average RTT to new/changed IPs
+chatmail-relays-map.py --from-ssh uk3 --deploy uk3     # report, then back up, upload, install
+```
+
+- The existing page is the state. A host whose A record is unchanged keeps its
+  ip/country/isp/sites/note, so manual fixes survive and dots do not jump. Hosts with
+  several sites (anycast, like chat.sus.fr) are never re-geolocated; a moved A record is only reported.
+- A new host or a changed IP is resolved, located with the ip-api.com batch endpoint and
+  cross-checked with ipinfo.io; a country disagreement is flagged in the report. New hosts get the
+  note "Listed as <place>" from chatmail.at. The report also lists added/removed hosts,
+  category changes, and listed-vs-measured country mismatches.
+- `--ping` runs `ping -c 3` over ssh from the given hosts to every new/changed IP.
+  ICMP may be blocked, so "no reply" proves nothing.
+- `--deploy HOST` only after printing the report: copies the live file to
+  `/root/relays-index.html.bak-<YYYY-MM-DD-HHMM>`, uploads with scp to a temp file, then
+  `install -o www-data -g root -m 644` over `/var/www/html/relays/index.html`.
+  ssh runs with `BatchMode=yes` and a 10 s connect timeout.
+- The script aborts without writing if a source looks broken (fewer than 10 hosts parsed).
+
+Tests (no network, no ssh): `python3 -m unittest discover -s tests`.
