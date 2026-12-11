@@ -41,6 +41,7 @@ install -m 755 chatmail-ntfy-daily.sh /usr/local/bin/chatmail-ntfy-daily   # opt
 install -m 755 chatmail-kuma-push.sh  /usr/local/bin/chatmail-kuma-push    # optional
 install -m 755 chatmail-apps-mirror.py /usr/local/bin/chatmail-apps-mirror # optional
 install -m 755 transport-autofix.py   /usr/local/bin/transport-autofix     # optional
+install -m 755 chatmail-relays-map.py /usr/local/bin/chatmail-relays-map  # optional, workstation only
 ```
 
 The ntfy and Kuma scripts call `/usr/local/bin/chatmail-stats`.
